@@ -6,7 +6,7 @@ Change the order of troopers within a squad, in game.
 
 Hold **Ctrl**, drag a trooper's card, and drop it on another trooper of the **same class in the same squad**. The two swap places. The new order is saved to your roster right away.
 
-It works on every screen that shows the roster panel, such as the squad screen in the main menu. It doesn't work in mission planning: there, dragging a card behaves exactly as in the stock game.
+It works on the squad screen. On other screens, such as mission planning, dragging a card behaves exactly as in the stock game.
 
 Only troopers of the same class can swap, because the game groups a squad's troopers by class.
 

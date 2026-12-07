@@ -1,6 +1,6 @@
 // Door Kickers 2: Squad Reorder
 // Ctrl + drag a trooper card onto another trooper card of the same class to swap the two.
-// Works on every screen that shows the roster panel outside of mission planning.
+// Works on the squad screen; everywhere else (e.g. mission planning) the game's own drag behaviour is left alone.
 // Loaded as a winmm.dll proxy (all winmm functions are forwarded to the system DLL).
 #include <windows.h>
 #include <stdio.h>
