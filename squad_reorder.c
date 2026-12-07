@@ -23,7 +23,8 @@ static void logmsg(const char *fmt, ...) {
 #define SQUAD_TROOPERS     0x60      // Trooper[...] inline
 #define TROOPER_SIZE       0x790
 #define TROOPER_CLASS      0x114     // char[] class name
-#define SQUAD_NEW_BITSET   0xf35c    // uint, one bit per trooper index
+#define SQUAD_NEW_BITSET   0xf35c    // uint, one bit per trooper index ("new trooper" marker)
+#define SQUAD_PROMO_BITSET 0xf360    // uint, one bit per trooper index ("new promotion" marker)
 #define SQUAD_MAX_TROOPERS 32
 static const int trooper_heap_ptrs[] = {0x6d0, 0x780};  // buffers freed by ~Trooper
 
@@ -149,7 +150,14 @@ static int trooper_index(BYTE *squad, BYTE *t) {
     return -1;
 }
 
-// Swap two troopers in the squad (their data blocks, plus their "new trooper" bits).
+static void swap_bits(BYTE *squad, int off, int a, int b) {
+    unsigned bits = *(unsigned *)(squad + off);
+    unsigned ba = (bits >> a) & 1u, bb = (bits >> b) & 1u;
+    bits &= ~((1u << a) | (1u << b));
+    *(unsigned *)(squad + off) = bits | (ba << b) | (bb << a);
+}
+
+// Swap two troopers in the squad (their data blocks, plus their "new trooper" and "new promotion" bits).
 static void swap_troopers(BYTE *squad, int a, int b) {
     BYTE *ta = squad + SQUAD_TROOPERS + (size_t)a * TROOPER_SIZE;
     BYTE *tb = squad + SQUAD_TROOPERS + (size_t)b * TROOPER_SIZE;
@@ -172,11 +180,8 @@ static void swap_troopers(BYTE *squad, int a, int b) {
         if (self_b[f] >= 0) *(BYTE **)(ta + trooper_heap_ptrs[f]) = ta + self_b[f];
     }
 
-    unsigned bits = *(unsigned *)(squad + SQUAD_NEW_BITSET);
-    unsigned ba = (bits >> a) & 1u, bb = (bits >> b) & 1u;
-    bits &= ~((1u << a) | (1u << b));
-    bits |= (ba << b) | (bb << a);
-    *(unsigned *)(squad + SQUAD_NEW_BITSET) = bits;
+    swap_bits(squad, SQUAD_NEW_BITSET, a, b);
+    swap_bits(squad, SQUAD_PROMO_BITSET, a, b);
 }
 
 static void end_drag(BYTE *gui) {
