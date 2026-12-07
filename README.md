@@ -1,5 +1,7 @@
 # Door Kickers 2: Squad Reorder
 
+> Using the [Door Kickers 2 Modloader](https://github.com/gabrweu/doorkickers-modloader)? Use the [`modloader` branch](../../tree/modloader) version instead: it installs through the Steam Workshop. Don't install both versions.
+
 Change the order of troopers within a squad, in game.
 
 Hold **Ctrl**, drag a trooper's card, and drop it on another trooper of the **same class in the same squad**. The two swap places. The new order is saved to your roster right away.
