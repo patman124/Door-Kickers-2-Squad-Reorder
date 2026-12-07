@@ -1,6 +1,6 @@
 // Door Kickers 2: Squad Reorder - Modloader (dk2ml) plugin version.
 // Ctrl + drag a trooper card onto another trooper card of the same class to swap the two.
-// Works on every screen that shows the roster panel outside of mission planning.
+// Works on the squad screen; everywhere else (e.g. mission planning) the game's own drag behaviour is left alone.
 //
 // Every game function and layout is looked up by name in the PDB the game ships. All game hooks are dk2ml safe
 // hooks; the game's code is never patched.
