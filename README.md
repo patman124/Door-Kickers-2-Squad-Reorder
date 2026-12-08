@@ -4,11 +4,11 @@
 
 Change the order of troopers within a squad, in game.
 
-Hold **Ctrl**, drag a trooper's card, and drop it on another trooper of the **same class in the same squad**. The two swap places. The new order is saved to your roster right away.
+Hold **Ctrl**, drag a trooper's card, and drop it on another trooper **in the same squad** of the same class (or an interchangeable one, see below). The two swap places. The new order is saved to your roster right away.
 
 It works on the squad screen. On other screens, such as mission planning, dragging a card behaves exactly as in the stock game.
 
-Only troopers of the same class can swap, because the game groups a squad's troopers by class.
+Troopers normally swap only within their class, because the game groups a squad's troopers by class and classes differ in gear (e.g. Rangers, CIA and SWAT). If the game's data shows two classes are interchangeable (same class settings and the same equipment, like Blue Vector's chalks), troopers can also swap across them: the two trade places and classes, and each keeps their own stats, loadout and upgrades.
 
 ## Install
 
@@ -50,7 +50,7 @@ The mod finds the game code it uses by searching for byte patterns, not fixed ad
 
 - **Pressing a card with Ctrl held** starts a drag, even on screens where the game normally doesn't allow dragging.
 - **Every frame** the dragged card is moved under the mouse.
-- **Dropping it** on a same-class trooper in the same squad swaps the two troopers' data, saves the roster and rebuilds the panel on the next frame.
+- **Dropping it** on a trooper of the same (or an interchangeable) class in the same squad swaps the two troopers' data (across interchangeable classes the two class names are swapped back, so each person takes the other's class), saves the roster and rebuilds the panel on the next frame.
 
 `DoorKickers2.exe` on disk is never modified.
 

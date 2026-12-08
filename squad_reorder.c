@@ -1,11 +1,13 @@
 // Door Kickers 2: Squad Reorder
-// Ctrl + drag a trooper card onto another trooper card of the same class to swap the two.
+// Ctrl + drag a trooper card onto another trooper card of the same class to swap the two. Classes the game's data
+// treats as interchangeable (same class settings and equipment, e.g. Blue Vector's chalks) can be swapped across too.
 // Works on the squad screen; everywhere else (e.g. mission planning) the game's own drag behaviour is left alone.
 // Loaded as a winmm.dll proxy (all winmm functions are forwarded to the system DLL).
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stdint.h>
 
 int winmm_load(void);   // winmm_proxy.c
 
@@ -26,6 +28,16 @@ static void logmsg(const char *fmt, ...) {
 #define SQUAD_NEW_BITSET   0xf35c    // uint, one bit per trooper index ("new trooper" marker)
 #define SQUAD_PROMO_BITSET 0xf360    // uint, one bit per trooper index ("new promotion" marker)
 #define SQUAD_MAX_TROOPERS 32
+#define CLASS_NUM_SLOTS    0x94      // ArmyOrg::TrooperClass: int, troopers of this class per squad
+#define CLASS_SUPPLY       0x98      // int
+#define CLASS_UPGRADES     0x11c     // StaticString<48>[6]
+#define CLASS_UPGRADE_CNT  6
+#define CLASS_MAX_UPGRADES 0x254     // int
+#define SSTR_SIZE          0x34      // StaticString<48>: char[48] + hash
+#define SSTR_HASH          0x30
+#define HSTR_HASH          0x8       // HashedString: char* + hash
+#define LIST_DATA          0x8       // List<unsigned int>: m_list
+#define LIST_COUNT         0x10      //                     m_elements
 static const int trooper_heap_ptrs[] = {0x6d0, 0x780};  // buffers freed by ~Trooper
 
 #define GUI_SLOTS          0x210     // sDeploySlot** (roster + map slots)
@@ -55,6 +67,8 @@ typedef BYTE *(*fn_item_clone)(BYTE *item);
 typedef struct { float x, y; } Vector2;
 typedef void  (*fn_set_origin)(BYTE *item, Vector2 v);
 typedef void  (*fn_gui_update)(BYTE *gui, int arg);
+typedef BYTE *(*fn_get_class)(BYTE *lib, BYTE *className);     // ObjectLibrary::GetTrooperClass
+typedef BYTE *(*fn_get_bindings)(BYTE *lib, BYTE *hashedName);  // ObjectLibrary::GetEquipmentBindings
 
 static fn_void_gui       orig_drop;
 static fn_deploy_init    orig_deploy_init;
@@ -71,6 +85,9 @@ static fn_item_clone     ItemClone;
 static fn_set_origin     SetLocalOrigin;
 static float            *m_cursor;        // PointerState::m_cursor (x, y)
 static fn_gui_update     orig_gui_update;
+static fn_get_class      GetTrooperClass;        // these three are optional: without them only same-class swaps
+static fn_get_bindings   GetEquipmentBindings;
+static BYTE            **g_pObjectLibrary;
 static int               our_drag;        // a drag started by hook_touch is in progress
 static int               pending_rebuild, pending_reselect;
 static unsigned          pending_squad;
@@ -213,6 +230,52 @@ static void hook_drop(BYTE *gui) {
     { orig_drop(gui); return; }
 }
 
+// ---------------------------------------------------------------- class interchangeability
+static uint32_t fnv1a(const char *s) {   // the game's HashedString::CreateHash
+    uint32_t h = 0x811c9dc5u;
+    if (!s || !*s) return 0;
+    while (*s) { h ^= (BYTE)*s++; h *= 0x1000193u; }
+    return h;
+}
+
+// the equipment bound directly to a class name (unit-wide bindings apply to every class of the unit alike)
+static void class_bindings(const char *name, const uint32_t **items, int *count) {
+    BYTE hs[16] = {0};   // HashedString with only the hash set (that's all the lookup reads)
+    *(uint32_t *)(hs + HSTR_HASH) = fnv1a(name);
+    BYTE *list = GetEquipmentBindings(*g_pObjectLibrary, hs);
+    *items = list ? *(const uint32_t **)(list + LIST_DATA) : NULL;
+    *count = list ? *(int *)(list + LIST_COUNT) : 0;
+}
+
+static int same_set(const uint32_t *a, int na, const uint32_t *b, int nb) {
+    if (na != nb) return 0;
+    for (int i = 0; i < na; i++) {
+        int found = 0;
+        for (int j = 0; j < nb && !found; j++) found = a[i] == b[j];
+        if (!found) return 0;
+    }
+    return 1;
+}
+
+// Two classes are interchangeable when the game's data treats them alike: same class settings (squad slots, supply,
+// upgrades) and the same equipment bound to each. Stock units never qualify; e.g. Blue Vector's chalks do.
+static int classes_interchangeable(BYTE *src, BYTE *dst) {
+    if (!GetTrooperClass || !*g_pObjectLibrary) return 0;
+    BYTE *a = GetTrooperClass(*g_pObjectLibrary, src + TROOPER_CLASS);
+    BYTE *b = GetTrooperClass(*g_pObjectLibrary, dst + TROOPER_CLASS);
+    if (!a || !b || a == b) return 0;
+    if (*(int *)(a + CLASS_NUM_SLOTS) != *(int *)(b + CLASS_NUM_SLOTS) || *(int *)(a + CLASS_SUPPLY) != *(int *)(b + CLASS_SUPPLY) ||
+        *(int *)(a + CLASS_MAX_UPGRADES) != *(int *)(b + CLASS_MAX_UPGRADES)) return 0;
+    for (int i = 0; i < CLASS_UPGRADE_CNT; i++) {
+        int o = CLASS_UPGRADES + i * SSTR_SIZE + SSTR_HASH;
+        if (*(uint32_t *)(a + o) != *(uint32_t *)(b + o)) return 0;
+    }
+    const uint32_t *ia, *ib; int na, nb;
+    class_bindings((char *)src + TROOPER_CLASS, &ia, &na);
+    class_bindings((char *)dst + TROOPER_CLASS, &ib, &nb);
+    return same_set(ia, na, ib, nb);
+}
+
 // Handles the drop of a drag that hook_touch started. The caller removes the floating card.
 static void finish_drop(BYTE *gui) {
     if (!have_init || in_mission_planning(gui)) return;   // Ctrl only matters when the drag starts
@@ -225,7 +288,8 @@ static void finish_drop(BYTE *gui) {
 
     BYTE *squad = EditSquadForTrooper(src);
     if (!squad || squad != EditSquadForTrooper(dst)) return;
-    if (strncmp((char *)src + TROOPER_CLASS, (char *)dst + TROOPER_CLASS, 48) != 0) return;
+    int cross = strncmp((char *)src + TROOPER_CLASS, (char *)dst + TROOPER_CLASS, 48) != 0;
+    if (cross && !classes_interchangeable(src, dst)) return;
     int from = trooper_index(squad, src), to = trooper_index(squad, dst);
     if (from < 0 || to < 0) return;
 
@@ -235,7 +299,13 @@ static void finish_drop(BYTE *gui) {
 
     end_drag(gui);
     swap_troopers(squad, from, to);
-    logmsg("swapped troopers %d <-> %d in squad %u", from, to, *(unsigned *)(squad + SQUAD_ID));
+    if (cross) {   // each slot keeps its class: the two people trade classes along with their places
+        BYTE *ca = squad + SQUAD_TROOPERS + (size_t)from * TROOPER_SIZE + TROOPER_CLASS;
+        BYTE *cb = squad + SQUAD_TROOPERS + (size_t)to * TROOPER_SIZE + TROOPER_CLASS, t[SSTR_SIZE];
+        memcpy(t, ca, SSTR_SIZE); memcpy(ca, cb, SSTR_SIZE); memcpy(cb, t, SSTR_SIZE);
+    }
+    logmsg("swapped troopers %d <-> %d in squad %u%s", from, to, *(unsigned *)(squad + SQUAD_ID),
+           cross ? " (across interchangeable classes)" : "");
 
     if (cust_idx >= 0) {
         int ni = cust_idx == from ? to : cust_idx == to ? from : cust_idx;
@@ -333,6 +403,15 @@ static int resolve(void) {
     m_cursor = (float *)(follow + 31 + *(INT32 *)(follow + 27));
     g_pGUIManager = (void **)(mgr + 14 + *(INT32 *)(mgr + 10));
 
+    // optional: cross-class swaps between interchangeable classes
+    BYTE *gtc = find_unique("ObjectLibrary::GetTrooperClass", "40 57 80 3a 00 48 8d 7a 30 4c 8b 05 ?? ?? ?? ?? 75 03 83 3f 00 0f 94 c0 48 89 5c 24 10 84 c0 75");
+    BYTE *geb = find_unique("ObjectLibrary::GetEquipmentBindings", "44 8b 4a 08 49 ba b3 01 00 00 00 01 00 00 4c 8b 05 ?? ?? ?? ?? 41 8b c1 c1 e8 08 48 b9 25 23 22");
+    if (gtc && geb) {
+        g_pObjectLibrary     = (BYTE **)(gtc + 16 + *(INT32 *)(gtc + 12));   // its "mov r8, [g_pObjectLibrary]"
+        GetTrooperClass      = (fn_get_class)gtc;
+        GetEquipmentBindings = (fn_get_bindings)geb;
+    } else logmsg("cross-class swaps off (class lookup not found); same-class swaps still work");
+
     orig_deploy_init = (fn_deploy_init)make_hook(init, 14, (void *)hook_deploy_init);
     if (!orig_deploy_init) { logmsg("ERROR: Deploy_Init hook failed"); return 0; }
     orig_drop = (fn_void_gui)make_hook(drop, 19, (void *)hook_drop);
@@ -373,7 +452,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID r) {
         if (!memcmp(sec[i].Name, ".text", 5)) { text = base + sec[i].VirtualAddress; tlen = sec[i].Misc.VirtualSize; }
     if (!text) { logmsg("ERROR: not running inside the game (.text not found)"); return TRUE; }
 
-    logmsg(resolve() ? "OK: Ctrl + drag a trooper onto another of the same class to swap them"
+    logmsg(resolve() ? "OK: Ctrl + drag a trooper onto another of the same (or an interchangeable) class to swap them"
                      : "Disabled: game code changed (update?) - nothing was patched");
     return TRUE;
 }
