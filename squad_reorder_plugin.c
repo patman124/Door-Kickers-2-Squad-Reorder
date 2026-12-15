@@ -12,8 +12,8 @@
 
 #include "dk2ml/dk2ml.h"
 
-DK2ML_PLUGIN_MANIFEST(1, "Squad Reorder", "1.0.0", "patman124", "https://github.com/patman124/Door-Kickers-2-Squad-Reorder",
-                      114);
+DK2ML_PLUGIN_MANIFEST(1, "Squad Reorder", "1.0.1", "patman124", "https://github.com/patman124/Door-Kickers-2-Squad-Reorder",
+                      115);
 
 static const DK2ML_API *g_api;
 
@@ -306,7 +306,7 @@ static int GuiUpdatePre(DK2ML_Regs *r, void *u) {
         pending_rebuild = 0;
         BYTE *gui = pending_gui;
         DeployInit(gui, pending_squad, empty_saved_list, last_init_a, last_init_b);
-        if (pending_reselect && IsCustomizing(gui) && AT(gui, GUI_CUSTOMIZE, BYTE *))
+        if (pending_reselect && CustomizeSelectTrooper && IsCustomizing(gui) && AT(gui, GUI_CUSTOMIZE, BYTE *))
             CustomizeSelectTrooper(gui, AT(gui, GUI_CUSTOMIZE, BYTE *));
     }
     return DK2ML_CALL_ORIGINAL;
@@ -348,7 +348,8 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API *api, const DK2ML_PluginInfo *
     GetTrooper             = (fn_get_trooper)sym("GameGUI::sDeploySlot::GetTrooper");
     GetSlotBelowSelection  = (fn_slot_below)sym("GameGUI::Deploy_GetDeploySlotBelowSelection");
     IsCustomizing          = (fn_is_customizing)sym("GameGUI::Deploy_IsCustomizing");
-    CustomizeSelectTrooper = (fn_cust_select)sym("GameGUI::Customize_OnTrooperSelected");
+    // optional: game 1.15 inlined it away; without it the open loadout panel just isn't re-selected after a swap
+    CustomizeSelectTrooper = (fn_cust_select)g_api->ResolveSymbol("GameGUI::Customize_OnTrooperSelected");
     EditSquadForTrooper    = (fn_squad_for)sym("Roster::EditSquadForTrooper");
     RosterSave             = (fn_save)sym("Roster::Save");
     DeleteItem             = (fn_delete_item)sym("GUIManager::DeleteItem");
