@@ -12,7 +12,7 @@
 
 #include "dk2ml/dk2ml.h"
 
-DK2ML_PLUGIN_MANIFEST(1, "Squad Reorder", "1.0.1", "patman124", "https://github.com/patman124/Door-Kickers-2-Squad-Reorder",
+DK2ML_PLUGIN_MANIFEST(1, "Squad Reorder", "1.1.1", "patman124", "https://github.com/patman124/Door-Kickers-2-Squad-Reorder",
                       115);
 
 static const DK2ML_API *g_api;
